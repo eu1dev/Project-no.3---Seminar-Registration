@@ -4,6 +4,8 @@ A serverless event system built on Google Forms, Google Sheets, Apps Script, and
 
 **Staff scanner (live):** https://eu1dev.github.io/Project-no.3---Seminar-Registration/
 
+> **In plain words:** Someone fills out a form, gets an email with a QR code, and shows it at the door. Staff scan it on a phone and the system marks the person as present.
+
 ## Features
 
 - Registration form: Full Name, Email Address, Organization, Contact Number
@@ -25,9 +27,11 @@ A serverless event system built on Google Forms, Google Sheets, Apps Script, and
 ## Repository Contents
 
 - `index.html`: the staff scanner page, hosted on GitHub Pages
+- `Code.gs`: the backend (setup, ticket creation, email queue, check-in API)
 - `README.md`: this file
+- `Event Registration, QR Ticketing & Check-in System – Project Documentation.pdf`: the full project documentation
 
-The backend (`Code.gs`) runs inside Google Apps Script. You can optionally add a copy to this repo for reference, e.g. in an `apps-script/` folder. It contains no secrets: the PIN and Google file IDs are stored in Apps Script properties, not in the code.
+`Code.gs` runs inside Google Apps Script; the copy in this repo is for reference. It contains no secrets: the PIN and Google file IDs are stored in Apps Script properties, not in the code.
 
 ## Tech Stack
 
@@ -83,8 +87,11 @@ Run `setupSystem()` only once. It stops with an error if the system already exis
 ## Troubleshooting
 
 - **"Could not reach the server":** check that `API_URL` is the `/exec` URL and the deployment access is **Anyone**. Redeploy a new version after code changes.
-- **Camera will not start:** allow camera permission for the page, use the rear camera, or use manual entry.
+- **Scanner shows old behavior after code edits:** redeploy with **Deploy → Manage deployments → Edit → New version → Deploy**.
+- **Camera will not start:** allow camera permission for the page, open the HTTPS GitHub Pages link (not a file opened from a computer), use the rear camera, or use manual entry.
+- **Scanner library did not load:** the page needs internet access to fetch `html5-qrcode`. Reload and try again, or use manual entry.
 - **"Incorrect staff PIN":** run `showSetupLinks()` in Apps Script and read the Execution log.
+- **"Too many wrong PIN attempts":** wait 10 minutes, then try again with the correct PIN.
 - **Email stuck on `QUEUED`:** the daily quota may be used up. It retries every 15 minutes automatically.
 - **Email status `ERROR`:** read the `Email Error` column, fix the cause, then run `retryFailedEmails()`.
 - **GitHub Pages shows 404:** wait a couple of minutes and check the file is named `index.html` and Pages uses the `main` branch.
