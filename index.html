@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Staff Check-in</title>
+  <style>
+    :root{--ink:#17231f;--muted:#68766f;--green:#176b4b;--line:#e2e9e4;--bg:#f3f6f3}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px Arial,sans-serif}
+    .wrap{max-width:760px;margin:0 auto;padding:24px 16px}.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:24px;box-shadow:0 12px 35px #173c2410}
+    h1{font-size:27px;margin:8px 0}h2{font-size:16px;margin:22px 0 4px}.muted{color:var(--muted);line-height:1.5}.tag{font-size:10px;font-weight:bold;letter-spacing:1.4px;color:var(--green)}
+    input{width:100%;padding:13px;border:1px solid #d5dfd8;border-radius:10px;font-size:16px;margin:8px 0 14px}
+    button{border:0;background:var(--green);color:#fff;border-radius:10px;padding:13px 17px;font-size:14px;font-weight:bold;cursor:pointer}
+    button.secondary{background:#edf3ef;color:var(--ink)}.hidden{display:none!important}
+    #reader{max-width:500px;margin:18px auto;border-radius:12px;overflow:hidden}
+    .result{padding:15px;border-radius:10px;background:#f1f5f2;margin:14px 0;line-height:1.5;font-weight:bold}
+    .success{background:#eaf7ee;color:#176b4b}.warn{background:#fff4e5;color:#a35a00}.error{background:#fff0ef;color:#a13d35}
+    .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0}
+    .stat{background:#f5f8f5;border:1px solid var(--line);border-radius:12px;padding:14px}
+    .stat strong{display:block;font-size:24px}.stat span{font-size:11px;color:var(--muted)}
+    .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .row input{flex:1;margin:0;min-width:200px}
+    @media(max-width:480px){.card{padding:19px}.stats{grid-template-columns:1fr 1fr}.stats .stat:last-child{grid-column:span 2}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <section class="card">
+    <div class="tag">EVENT STAFF PORTAL</div>
+    <h1>Attendee check-in</h1>
+    <p class="muted">Enter the staff PIN to unlock the scanner. Each valid ticket can be checked in once.</p>
+
+    <div id="login">
+      <label for="pin"><b>Staff PIN</b></label>
+      <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="6-digit PIN">
+      <button onclick="unlock()">Unlock scanner</button>
+      <div id="loginMessage" class="result hidden"></div>
+    </div>
+
+    <div id="dashboard" class="hidden">
+      <div class="stats">
+        <div class="stat"><strong id="total">0</strong><span>Total registrations</span></div>
+        <div class="stat"><strong id="checked">0</strong><span>Checked in</span></div>
+        <div class="stat"><strong id="remaining">0</strong><span>Not yet checked in</span></div>
+      </div>
+      <div class="row">
+        <button class="secondary" onclick="startScanner()">Start camera</button>
+        <button class="secondary" onclick="stopScanner(true)">Stop camera</button>
+        <button class="secondary" onclick="refreshStats()">Refresh counts</button>
+      </div>
+      <div id="reader"></div>
+      <div id="scanResult" class="result">Scanner is ready. Start the camera, or use manual entry below.</div>
+
+      <h2>Manual entry</h2>
+      <p class="muted">Type the Ticket ID (e.g. EVT-20261212-A1B2C3) or use a USB/Bluetooth barcode scanner, then press Enter.</p>
+      <div class="row">
+        <input id="manual" type="text" autocomplete="off" autocapitalize="characters" placeholder="Ticket ID or QR token">
+        <button onclick="manualCheckIn()">Check in</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+// Paste your Apps Script Web app URL (ends in /exec)
+const API_URL = 'https://script.google.com/macros/s/AKfycbwysMh2ik4hCdawBBgBgnRkmplaSBsaWV1tWJecRxh4_F_v2gSAEgctfFinewTvZemjvA/exec';
+
+let staffPin = '';
+let scanner = null;
+let running = false;
+let busy = false;
+
+const $ = id => document.getElementById(id);
+
+function show(id, text, type) {
+  const el = $(id);
+  el.textContent = text;            // textContent keeps names/orgs from injecting HTML
+  el.className = 'result ' + (type || '');
+}
+
+// text/plain avoids a CORS preflight, which Apps Script web apps cannot answer.
+async function api(payload) {
+  payload.pin = staffPin;
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload)
+  });
+  return res.json();
+}
+
+async function unlock() {
+  const pin = $('pin').value.trim();
+  if (!pin) return;
+  staffPin = pin;
+  try {
+    const r = await api({ action: 'login' });
+    if (!r.ok) {
+      staffPin = '';
+      show('loginMessage', r.message || 'Incorrect PIN.', 'error');
+      return;
+    }
+    $('login').classList.add('hidden');
+    $('dashboard').classList.remove('hidden');
+    refreshStats();
+  } catch (err) {
+    staffPin = '';
+    show('loginMessage', 'Could not reach the server. Check the internet connection and API_URL.', 'error');
+  }
+}
+
+async function refreshStats() {
+  try {
+    const r = await api({ action: 'stats' });
+    if (!r.ok) return;
+    $('total').textContent = r.total;
+    $('checked').textContent = r.checkedIn;
+    $('remaining').textContent = r.registered;
+  } catch (err) { /* keep the last numbers if the network drops */ }
+}
+
+async function startScanner() {
+  if (running) return;
+  if (!window.Html5Qrcode) {
+    show('scanResult', 'Scanner library did not load. Check the connection and reload, or use manual entry.', 'error');
+    return;
+  }
+  scanner = scanner || new Html5Qrcode('reader');
+  try {
+    await scanner.start(
+      { facingMode: 'environment' },            // rear camera
+      { fps: 10, qrbox: { width: 240, height: 240 } },
+      text => checkIn(text.trim(), true),
+      () => {}
+    );
+    running = true;
+    show('scanResult', 'Camera is active. Point it at a ticket QR code.', '');
+  } catch (err) {
+    show('scanResult', 'Camera could not start (' + err + '). Allow camera permission or use manual entry.', 'error');
+  }
+}
+
+async function stopScanner(announce) {
+  if (!scanner || !running) return;
+  try { await scanner.stop(); } catch (err) { /* already stopped */ }
+  running = false;
+  if (announce) show('scanResult', 'Camera stopped.', '');
+}
+
+async function checkIn(code, fromScanner) {
+  if (busy || !code) return;
+  busy = true;
+  if (fromScanner) await stopScanner(false);
+  try {
+    const r = await api({ action: 'checkin', code: code });
+    if (r.ok) {
+      show('scanResult', '✓ ' + r.message + ': ' + r.name + ' — ' + r.organization + ' (' + r.time + ')', 'success');
+      $('manual').value = '';
+    } else {
+      show('scanResult', r.message || 'Ticket could not be checked in.', r.already ? 'warn' : 'error');
+    }
+    refreshStats();
+  } catch (err) {
+    show('scanResult', 'Network error. The check-in was not confirmed. Try again.', 'error');
+  }
+  setTimeout(() => { busy = false; if (fromScanner) startScanner(); }, 1800);
+}
+
+function manualCheckIn() {
+  checkIn($('manual').value.trim(), false);
+}
+
+$('pin').addEventListener('keydown', e => { if (e.key === 'Enter') unlock(); });
+$('manual').addEventListener('keydown', e => { if (e.key === 'Enter') manualCheckIn(); });
+</script>
+</body>
+</html>
